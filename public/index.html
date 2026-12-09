@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leads Harvester</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef2ee;--cd:#fff;--tx:#12231d;--mu:#667a70;--bd:#dbe4dd;--ac:#1f7a5c;--ac2:#e0a526;--er:#c8372d;--in:#f6f9f6}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0d1512;--cd:#15201b;--tx:#e6f0ea;--mu:#8aa095;--bd:#26362e;--ac:#3fbf93;--ac2:#f0b93a;--er:#ef6a60;--in:#101914}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.w{max-width:980px;margin:0 auto;padding:20px 16px 60px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+h1{font-size:24px;margin:0;letter-spacing:-.02em}h2{font-size:16px;margin:0 0 12px}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:99px;background:var(--cd);border:1px solid var(--bd);font-weight:600;font-size:13px;transition:.3s}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mu);transition:.3s}
+.pill.run .dot{background:var(--ac2);animation:pulse 1.2s infinite}.pill.ok .dot{background:var(--ac)}.pill.err .dot{background:var(--er)}.pill.auto .dot{background:var(--ac);animation:pulse 1.8s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,currentColor 0%,transparent),0 0 0 0 var(--ac2)}70%{box-shadow:0 0 0 9px transparent,0 0 0 9px #e0a52600}100%{box-shadow:0 0 0 0 transparent}}
+.pill.run{color:var(--ac2)}.pill.ok{color:var(--ac)}.pill.err{color:var(--er)}.pill.auto{color:var(--ac)}
+nav{display:flex;gap:4px;background:var(--cd);border:1px solid var(--bd);padding:4px;border-radius:12px;margin-bottom:16px;position:relative;overflow-x:auto}
+nav button{flex:1;border:0;background:none;color:var(--mu);padding:9px 14px;border-radius:9px;font:inherit;font-weight:600;cursor:pointer;position:relative;z-index:1;transition:color .25s;white-space:nowrap}
+nav button.on{color:#fff}#ind{position:absolute;top:4px;bottom:4px;left:4px;background:var(--ac);border-radius:9px;transition:transform .35s cubic-bezier(.3,.9,.3,1),width .35s}
+.pane{display:none}.pane.on{display:block;animation:fi .35s ease}@keyframes fi{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.card{background:var(--cd);border:1px solid var(--bd);border-radius:14px;padding:18px;margin-bottom:14px}
+.g{display:grid;gap:12px;grid-template-columns:1fr 1fr}@media(max-width:640px){.g{grid-template-columns:1fr}}
+label{display:block;font-size:13px;color:var(--mu);margin-bottom:4px;font-weight:600}
+input,select,textarea{width:100%;padding:9px 11px;border:1px solid var(--bd);border-radius:9px;background:var(--in);color:var(--tx);font:inherit;transition:border .2s,box-shadow .2s}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 22%,transparent)}
+textarea{font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;min-height:130px;resize:vertical}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--tx);font-weight:500;margin:0;cursor:pointer}.chk input{width:auto}
+.btn{border:0;border-radius:9px;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer;background:var(--ac);color:#fff;transition:transform .15s,opacity .2s,filter .2s}
+.btn:hover:not(:disabled){filter:brightness(1.08)}.btn:active:not(:disabled){transform:scale(.97)}.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.s{background:var(--in);color:var(--tx);border:1px solid var(--bd)}.btn.d{background:var(--er)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.steps{display:flex;margin:18px 0 10px}.st{flex:1;text-align:center;font-size:12px;color:var(--mu);font-weight:600}
+.st i{display:block;width:26px;height:26px;margin:0 auto 5px;border-radius:50%;border:2px solid var(--bd);background:var(--cd);transition:.35s;position:relative}
+.st.done i{background:var(--ac);border-color:var(--ac)}.st.done i::after{content:"";position:absolute;left:8px;top:3px;width:6px;height:11px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.st.act i{border-color:var(--ac2);animation:spin 1s linear infinite;border-top-color:transparent}.st.act{color:var(--tx)}.st.bad i{border-color:var(--er);background:var(--er);animation:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.bar{height:8px;background:var(--in);border:1px solid var(--bd);border-radius:9px;overflow:hidden}
+.bar b{display:block;height:100%;width:0;background:var(--ac);transition:width .6s ease;border-radius:9px}
+.bar.run b{background:linear-gradient(90deg,var(--ac),var(--ac2),var(--ac));background-size:200% 100%;animation:sh 1.2s linear infinite}@keyframes sh{to{background-position:-200% 0}}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.stat{background:var(--cd);border:1px solid var(--bd);border-radius:12px;padding:12px 14px}.stat b{display:block;font-size:24px;letter-spacing:-.02em}.stat span{font-size:12px;color:var(--mu)}
+.tw{overflow:auto;max-height:420px;border:1px solid var(--bd);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:7px 10px;text-align:left;border-bottom:1px solid var(--bd);white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis}
+th{position:sticky;top:0;background:var(--in);font-weight:700}tr.new{animation:hl 2s ease}@keyframes hl{from{background:color-mix(in srgb,var(--ac2) 35%,transparent)}to{background:none}}
+.ring{position:relative;width:120px;height:120px;flex:none}.ring svg{transform:rotate(-90deg)}.ring circle{fill:none;stroke-width:8}
+.ring .tr{stroke:var(--bd)}.ring .pr{stroke:var(--ac);stroke-linecap:round;transition:stroke-dashoffset 1s linear}.ring span{position:absolute;inset:0;display:grid;place-items:center;font-weight:700;font-size:17px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{padding:4px 11px;border-radius:99px;border:1px solid var(--bd);background:var(--in);font-size:12px;cursor:pointer;transition:.2s;user-select:none}.chip.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+#log{max-height:150px;overflow:auto;font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;color:var(--mu)}#log div{animation:fi .3s}#log .e{color:var(--er)}#log .o{color:var(--ac)}#log .w{color:var(--ac2)}
+#toast{position:fixed;right:16px;bottom:16px;display:grid;gap:8px;z-index:9}.t{background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;animation:fi .3s;box-shadow:0 6px 20px #0003}
+.hint{font-size:12px;color:var(--mu);margin-top:6px}.empty{padding:34px;text-align:center;color:var(--mu)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Leads Harvester visual theme */
+:root{color-scheme:light;--bg:#f5f4fb;--cd:#fff;--tx:#201d38;--mu:#77748f;--bd:#e8e5f2;--ac:#6555dc;--ac2:#ffb547;--er:#d94d67;--in:#faf9ff;--grad:linear-gradient(115deg,#6555dc 0%,#8d5be7 52%,#39b9cb 100%)}
+body{font-family:"Poppins","Segoe UI",sans-serif;background:radial-gradient(ellipse at 10% 0%,#e9e5ff 0,transparent 36%),radial-gradient(ellipse at 100% 12%,#def7f7 0,transparent 30%),var(--bg);color:var(--tx)}
+.w{max-width:1080px;padding-top:30px}
+header{margin-bottom:24px}
+.brand{display:flex;align-items:center;gap:14px}
+.brand-mark{display:grid;place-items:center;width:54px;height:54px;border-radius:17px;background:var(--grad);color:#fff;font-size:26px;font-weight:800;box-shadow:0 10px 24px #6555dc42}
+h1{font-size:27px;font-weight:700;letter-spacing:-.04em;line-height:1.2}
+.eyebrow{display:block;color:var(--ac);font-size:10px;font-weight:700;letter-spacing:.13em;margin-bottom:3px}
+.brand-sub{margin:4px 0 0;color:var(--mu);font-size:12px}
+.pill{padding:8px 14px;box-shadow:0 4px 14px #201d3808}
+nav{padding:5px;border-radius:14px;box-shadow:0 8px 24px #201d3808}
+nav button{font-size:13px;font-weight:600}
+nav button.on{color:#fff}
+#ind{background:var(--grad);box-shadow:0 4px 12px #6555dc40}
+.card{border-radius:18px;padding:21px;border-color:#e8e5f2;box-shadow:0 8px 28px #201d3809}
+h2{font-size:15px;font-weight:700;letter-spacing:-.015em}
+label{font-size:12px;font-weight:600}
+input,select,textarea{border-radius:11px;background:var(--in);font-family:inherit}
+input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #6555dc24}
+textarea{font-family:ui-monospace,Menlo,Consolas,monospace}
+.btn{border-radius:11px;background:var(--grad);box-shadow:0 5px 13px #6555dc25}
+.btn.s{background:#f2f0fc;color:var(--ac);border-color:#e5e1f7;box-shadow:none}
+.btn.d{background:linear-gradient(115deg,#d94d67,#ef7968);box-shadow:0 5px 13px #d94d6725}
+.stat{border-radius:15px;padding:15px 17px;box-shadow:0 6px 20px #201d3807}
+.stat b{font-size:26px;color:var(--ac);font-weight:700}
+.stat span{font-weight:500}
+.st.done i{background:var(--grad);border-color:var(--ac)}
+.bar{height:9px}
+.bar b{background:var(--grad)}
+.bar.run b{background:linear-gradient(90deg,#6555dc,#a35ee8,#39b9cb,#6555dc);background-size:200% 100%}
+.tw{border-radius:13px}
+th{color:var(--tx);font-weight:600}
+tr:hover td{background:#f8f7fd}
+.chip{border-radius:8px;font-weight:500}
+.chip.on{background:var(--grad);border-color:transparent}
+.ring .pr{stroke:var(--ac)}
+#log{font-family:ui-monospace,Menlo,Consolas,monospace}
+.hint{line-height:1.65}
+@media(max-width:640px){.w{padding:20px 12px 40px}.brand-mark{width:46px;height:46px;border-radius:14px}h1{font-size:23px}.brand-sub{max-width:220px}.card{padding:16px}.stats{gap:7px}.stat{padding:11px 9px}.stat b{font-size:21px}.stat span{font-size:11px}}
+</style></head><body><div class="w">
+<header><div class="brand"><div class="brand-mark" aria-hidden="true">LH</div><div><span class="eyebrow">LEAD INTELLIGENCE WORKSPACE</span><h1>Leads Harvester</h1><p class="brand-sub">Discover, organize, and export quality leads.</p></div></div><div class="pill" id="pill"><span class="dot"></span><span id="pt">Idle</span></div></header>
+<div class="card"><div class="row"><h2>API keys &amp; credit</h2><button class="btn" id="crb">Refresh</button></div>
+<div class="stats"><div class="stat"><b id="ck">–</b><span>API keys</span></div><div class="stat"><b id="ct">–</b><span>Total credit</span></div><div class="stat"><b id="cu">–</b><span>Used</span></div><div class="stat"><b id="cr">–</b><span>Credit left</span></div><div class="stat"><b id="cl">–</b><span>Est. leads left</span></div></div>
+<div id="cd" class="hint" style="overflow-x:auto"></div></div>
+<nav id="nav"><i id="ind"></i><button class="on" data-t="h">Harvest</button><button data-t="l">Leads <small id="nc"></small></button><button data-t="a">Automation</button><button data-t="x">Export</button></nav>
+
+<section class="pane on" id="p-h">
+ <div class="card"><h2>Apify connection</h2>
+  <div class="g"><div><label>Actor ID</label><input id="act" readonly></div>
+  <div style="align-self:end"><button class="btn s" id="test">Test connection</button></div></div>
+  <div class="hint" id="th">Token, actor ID and input JSON are set in <b>api.py</b>.</div>
+  <div class="hint" id="crh">Configured API keys: — · Click Test connection to check remaining credits.</div></div>
+ <div class="card"><h2>Run options</h2>
+  <div class="g"><div><label>Max items to fetch per run</label><input id="cap" type="number" min="1" max="5000" value="500"></div>
+  <div style="align-self:end"><label class="chk"><input type="checkbox" id="ad" checked> Remove duplicates automatically after each run</label></div></div></div>
+ <div class="card"><div class="row"><button class="btn" id="go">Harvest now</button><button class="btn d" id="stop" disabled>Abort run</button><span id="el" class="hint"></span></div>
+  <div class="steps" id="steps"><div class="st"><i></i>Start</div><div class="st"><i></i>Running</div><div class="st"><i></i>Download</div><div class="st"><i></i>Done</div></div>
+  <div class="bar" id="bar"><b></b></div></div>
+ <div class="card"><h2>Auto-find leads (free, no Apify credit)</h2>
+  <div class="g"><div><label>Country</label><select id="fdc"><option value="">Random</option></select></div>
+  <div><label>Business type</label><select id="fdt"><option value="">Random</option></select></div>
+  <div><label>Max new leads per run (also used by automation)</label><input id="fdn" type="number" min="1" max="500" value="50"></div></div>
+  <div class="row"><button class="btn" id="fdb">Find leads</button><span class="hint" id="fdm">Progress shows in Activity. Use Abort run to stop.</span></div>
+  <div class="hint">Business data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a>. Mostly company emails; person names and titles stay blank.</div></div>
+</section>
+
+<section class="pane" id="p-l">
+ <div class="stats"><div class="stat"><b id="s1">0</b><span>Total leads</span></div><div class="stat"><b id="s2">0</b><span>Added last run</span></div><div class="stat"><b id="s3">0</b><span>Duplicates removed</span></div></div>
+ <div class="card"><div class="g"><div><label>Duplicate check based on</label><select id="dk"></select></div><div style="align-self:end" class="row"><button class="btn" id="dd">Remove duplicate rows</button><button class="btn s" id="clr">Clear all</button></div></div>
+ <div style="margin:12px 0"><input id="q" placeholder="Search leads…"></div><div class="tw" id="tw"></div><div class="row" style="justify-content:space-between;margin-top:10px"><button class="btn s" id="prev" disabled>Previous</button><span class="hint" id="pageInfo"></span><button class="btn s" id="next" disabled>Next</button></div><div class="hint" id="sh"></div></div>
+</section>
+
+<section class="pane" id="p-a">
+ <div class="card"><div class="row" style="gap:22px">
+  <div class="ring"><svg width="120" height="120"><circle class="tr" cx="60" cy="60" r="52"/><circle class="pr" id="pr" cx="60" cy="60" r="52" stroke-dasharray="326.7" stroke-dashoffset="326.7"/></svg><span id="cdn">Off</span></div>
+  <div style="flex:1;min-width:200px"><h2>Scheduled harvesting</h2><div id="as" class="hint">Automation is off.</div>
+  <div class="row" style="margin-top:12px"><button class="btn" id="as1">Start automation</button><button class="btn s" id="as0" disabled>Stop</button></div></div></div></div>
+ <div class="card"><h2>Schedule settings</h2><label>Automate using</label><select id="fds"><option value="apify">Apify API (uses credit)</option><option value="find">Auto-find (free)</option></select><div class="g">
+  <div><label>Max leads per automated run</label><input id="autoCap" type="number" min="1" max="5000" value="500"></div>
+  <div><label>Run every (seconds)</label><input id="iv" type="number" min="5" max="86400" value="15"></div>
+  <div style="align-self:end"><label class="chk"><input type="checkbox" id="fi" checked> Run once right after starting</label></div></div>
+  <div class="hint">Automation keeps running until you stop it. There is no daily run limit or failure limit; failed runs are retried with exponential back-off. Successful runs use the selected interval; failed runs use back-off and automatic retry on HTTP 429. Everything runs on the server, so automation keeps going when this tab is closed.</div></div>
+</section>
+
+<section class="pane" id="p-x">
+ <div class="card"><h2>Export leads</h2><div class="g"><div><label>Format</label><select id="fm"><option value="csv">CSV (Excel compatible)</option><option value="json">JSON</option><option value="tsv">TSV</option></select></div>
+ <div><label>Number of leads</label><select id="xl"><option value="10">Top 10</option><option value="100">Top 100</option><option value="200">Top 200</option><option value="500">Top 500</option><option value="1000">Top 1000</option><option value="5000">Top 5000</option><option value="10000">Top 10000</option><option value="all" selected>All</option></select></div>
+ <div><label>File name</label><input id="fn" value="leads"></div></div>
+ <label style="margin-top:12px">Columns to include (click to toggle)</label><div class="chips" id="ch"></div>
+ <div class="row" style="margin-top:14px"><button class="btn" id="dl">Download file</button><button class="btn s" id="cp">Copy to clipboard</button></div><div class="hint" id="xh"></div></div>
+</section>
+
+<div class="card"><h2>Activity</h2><div id="log"></div></div>
+</div><div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+let KEY=sessionStorage.getItem('lhk')||'',S=null,filled=false,lastLog=0,lastTotal=-1,cols=[],sel=new Set(),flash=false,skew=0,lastRes=0,leadsOffset=0;
+const leadsPageSize=200;
+async function J(p,o={}){
+ const r=await fetch(p,{method:o.method||'GET',headers:{'Content-Type':'application/json','x-key':KEY},body:o.body?JSON.stringify(o.body):undefined});
+ if(r.status==401){KEY=prompt('Access key:')||'';if(!KEY)throw Error('Access key required');sessionStorage.setItem('lhk',KEY);return J(p,o)}
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||r.statusText);return j}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(m){const t=document.createElement('div');t.className='t';t.textContent=m;$('toast').append(t);setTimeout(()=>{t.style.transition='.4s';t.style.opacity=0;setTimeout(()=>t.remove(),400)},2600)}
+function pill(c,t){$('pill').className='pill '+c;$('pt').textContent=t}
+function stage(n,bad,busy){[...$('steps').children].forEach((s,i)=>{s.className='st'+(i<n?' done':'')+(i==n&&(busy||bad)?(bad?' bad':' act'):'')});$('bar').firstChild.style.width=[4,30,65,90,100][Math.min(n,4)]+'%';$('bar').classList.toggle('run',!!busy)}
+function count(el,n){if(el.dataset.v==n)return;el.dataset.v=n;const s=+el.textContent||0,t0=performance.now();(function f(t){const p=Math.min(1,(t-t0)/500);el.textContent=Math.round(s+(n-s)*p);if(p<1)requestAnimationFrame(f)})(t0)}
+const tabs=[...document.querySelectorAll('nav button')];
+function moveInd(){const b=document.querySelector('nav button.on');$('ind').style.width=b.offsetWidth+'px';$('ind').style.transform=`translateX(${b.offsetLeft-4}px)`}
+tabs.forEach(b=>b.onclick=()=>{tabs.forEach(x=>x.classList.toggle('on',x==b));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id=='p-'+b.dataset.t));moveInd();if(b.dataset.t=='l')loadLeads();if(b.dataset.t=='x')renderChips()});
+addEventListener('resize',moveInd);
+const fmt=s=>s>=3600?Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m':Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+
+/* ----- config ----- */
+async function saveCfg(){try{const r=await J('/api/config',{method:'POST',body:{cap:+$('cap').value||500,autoDedupe:$('ad').checked,dedupeKey:$('dk').value}});
+ return r}catch(e){toast(e.message)}}
+['cap','ad','dk'].forEach(i=>$(i).addEventListener('change',saveCfg));
+$('test').onclick=async()=>{const b=$('test');b.disabled=true;$('th').textContent='Checking…';await saveCfg();
+ try{const r=await J('/api/test',{method:'POST'});$('th').textContent='✓ Connected as '+r.user+(r.actorOk===false?' – but actor not found':r.actorOk?' · actor found':'')+(r.usage&&r.usage.limit!=null?` · $${r.usage.used.toFixed(2)} of $${r.usage.limit.toFixed(2)} used this month`+(r.usage.exhausted?' – LIMIT REACHED':''):'');
+  const c=r.credits;$('crh').textContent=c.unknownKeyCount?`${c.keyCount} API keys · $${c.remainingUsd.toFixed(2)} known remaining · balance unavailable for ${c.unknownKeyCount} key(s)`:`${c.keyCount} API keys · $${c.remainingUsd.toFixed(2)} total remaining`;toast('Connected')}
+ catch(e){$('th').textContent='✗ '+e.message}b.disabled=false};
+
+/* ----- actions ----- */
+$('go').onclick=async()=>{await saveCfg();try{await J('/api/harvest',{method:'POST'});flash=true;poll(true)}catch(e){toast(e.message)}};
+$('stop').onclick=()=>J('/api/abort',{method:'POST'}).catch(e=>toast(e.message));
+$('dd').onclick=async()=>{await saveCfg();try{const r=await J('/api/dedupe',{method:'POST',body:{key:$('dk').value}});toast(r.removed?`Removed ${r.removed} duplicate rows`:'No duplicates found');poll(true)}catch(e){toast(e.message)}};
+$('clr').onclick=async()=>{if(!S.stats.total||!confirm('Delete all leads?'))return;await J('/api/leads',{method:'DELETE'});poll(true)};
+$('as1').onclick=async()=>{await saveCfg();try{await J('/api/auto/start',{method:'POST',body:{cap:+$('autoCap').value,iv:+$('iv').value,first:$('fi').checked}});toast('Automation started');poll(true)}catch(e){toast(e.message)}};
+$('as0').onclick=async()=>{await J('/api/auto/stop',{method:'POST'});toast('Automation stopped');poll(true)};
+$('q').oninput=()=>{clearTimeout($('q').t);leadsOffset=0;$('q').t=setTimeout(loadLeads,250)};
+$('prev').onclick=()=>{leadsOffset=Math.max(0,leadsOffset-leadsPageSize);loadLeads()};
+$('next').onclick=()=>{leadsOffset+=leadsPageSize;loadLeads()};
+
+/* ----- leads ----- */
+async function loadLeads(){try{const d=await J('/api/leads?limit='+leadsPageSize+'&offset='+leadsOffset+'&q='+encodeURIComponent($('q').value));cols=d.cols;leadsOffset=d.offset;
+ const v=$('dk').value||S.cfg.dedupeKey||'__auto';
+ $('dk').innerHTML='<option value="__auto">Auto (email → phone → website)</option><option value="__row">Entire row</option>'+cols.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');
+ $('dk').value=[...$('dk').options].some(o=>o.value==v)?v:'__auto';
+ if(!d.total){$('tw').innerHTML='<div class="empty">No leads yet. Run a harvest and they will appear here.</div>';$('sh').textContent='';$('pageInfo').textContent=''}
+ else if(!d.filtered){$('tw').innerHTML='<div class="empty">No leads match this search.</div>';$('sh').textContent='';$('pageInfo').textContent='0 of 0 matching rows'}
+ else{const vc=cols.slice(0,12);$('tw').innerHTML='<table><thead><tr>'+vc.map(c=>`<th>${esc(c)}</th>`).join('')+'</tr></thead><tbody>'+d.rows.map((r,i)=>'<tr'+(flash&&i<S.stats.lastAdd?' class="new"':'')+'>'+vc.map(c=>`<td title="${esc(r[c]??'')}">${esc(r[c]??'')}</td>`).join('')+'</tr>').join('')+'</tbody></table>';
+  $('sh').textContent=`Showing ${d.rows.length} of ${d.filtered} rows (newest first)`+(cols.length>12?` · first 12 of ${cols.length} columns shown`:'');$('pageInfo').textContent=`${d.offset+1}–${d.offset+d.rows.length} of ${d.filtered}`}
+ $('prev').disabled=d.offset===0;$('next').disabled=d.offset+d.rows.length>=d.filtered;
+ flash=false;renderChips()}catch(e){toast(e.message)}}
+function selectedExportCount(){const total=S?S.stats.total:0;return $('xl').value==='all'?total:Math.min(total,+$('xl').value)}
+function renderChips(){if(!sel.size||[...sel].some(c=>!cols.includes(c)))sel=new Set(cols);
+ $('ch').innerHTML=cols.map(c=>`<span class="chip${sel.has(c)?' on':''}" data-c="${esc(c)}">${esc(c)}</span>`).join('')||'<span class="hint">No columns yet</span>';
+ $('ch').querySelectorAll('.chip').forEach(e=>e.onclick=()=>{const c=e.dataset.c;sel.has(c)?sel.delete(c):sel.add(c);e.classList.toggle('on')});$('xh').textContent=selectedExportCount()+' of '+(S?S.stats.total:0)+' rows ready'}
+
+/* ----- export ----- */
+const xurl=()=>`/api/export?format=${$('fm').value}&limit=${$('xl').value}&name=${encodeURIComponent($('fn').value||'leads')}&cols=${encodeURIComponent(JSON.stringify(cols.filter(c=>sel.has(c))))}&key=${encodeURIComponent(KEY)}`;
+$('xl').onchange=()=>{$('xh').textContent=selectedExportCount()+' of '+(S?S.stats.total:0)+' rows ready'};
+$('dl').onclick=()=>{if(!S.stats.total)return toast('Nothing to export');const a=document.createElement('a');a.href=xurl();a.click();toast('Exporting '+selectedExportCount()+' rows')};
+$('cp').onclick=async()=>{if(!S.stats.total)return toast('Nothing to copy');try{await navigator.clipboard.writeText(await (await fetch(xurl())).text());toast('Copied to clipboard')}catch{toast('Copy blocked – use Download')}};
+
+/* ----- render server state ----- */
+function render(){const{run,auto,stats,logs}=S,now=Date.now()+skew,lr=run.lastResult,recent=lr&&now-lr.at<6000;
+ if(run.busy)pill('run','Harvesting…');else if(recent)pill(lr.ok?'ok':'err',lr.ok?'Done · +'+stats.lastAdd+' leads':'Failed');else pill(auto.on?'auto':'',auto.on?'Automation on':'Idle');
+ stage(run.busy?run.stage:(lr?(lr.ok?4:run.stage):0),!run.busy&&lr&&!lr.ok,run.busy);
+ $('go').disabled=run.busy;$('stop').disabled=!run.busy;
+ $('el').textContent=run.busy?`Status ${run.status} · ${Math.floor((now-run.startedAt)/1000)}s`:'';
+ if(logs.length&&logs[logs.length-1].id!=lastLog){lastLog=logs[logs.length-1].id;$('log').innerHTML=logs.slice().reverse().map(l=>`<div class="${l.c}">${new Date(l.t).toLocaleTimeString()}  ${esc(l.m)}</div>`).join('')}
+ count($('s1'),stats.total);count($('s2'),stats.lastAdd);count($('s3'),stats.dupes);$('nc').textContent=stats.total?'('+stats.total+')':'';
+ if(stats.total!=lastTotal){if(lastTotal>=0&&stats.total>lastTotal)flash=true;lastTotal=stats.total;loadLeads()}
+ const left=auto.next-now,s=Math.max(0,Math.ceil(left/1000));$('as1').disabled=auto.on;$('as0').disabled=!auto.on;
+ if(auto.on){$('cdn').textContent=run.busy?'Running':fmt(s);$('pr').style.strokeDashoffset=326.7*Math.max(0,Math.min(1,left/(auto.span||1)));
+  $('as').textContent=run.busy?'Run in progress…':`Next run in ${s>=60?Math.ceil(s/60)+' min':s+' s'}`+(auto.fails?` · ${auto.fails} recent failure(s)`:'')}
+ else{$('cdn').textContent='Off';$('pr').style.strokeDashoffset=326.7;$('as').textContent='Automation is off.'}}
+let pt;async function poll(once){clearTimeout(pt);
+ try{S=await J('/api/state');skew=S.now-Date.now();
+  if(!filled){filled=true;const c=S.cfg;$('act').value=c.actor;$('cap').value=c.cap;$('ad').checked=c.autoDedupe;$('autoCap').value=S.auto.cap;$('iv').value=S.auto.iv;$('crh').textContent=`Configured API keys: ${c.keyCount} · Click Test connection to check remaining credits.`;$('dk').innerHTML=`<option value="${esc(c.dedupeKey)}">${esc(c.dedupeKey)}</option>`}
+  render()}catch(e){pill('err','Server offline');S=S||null}
+ pt=setTimeout(poll,S&&S.run.busy?1500:3000)}
+setInterval(()=>{if(S&&filled)render()},1000);
+moveInd();stage(0,false,false);poll();
+</script><script>
+async function credits(){const q=i=>document.getElementById(i),m=v=>v==null?'?':'$'+v.toFixed(2);
+try{const r=await fetch('/api/credits',{headers:{'x-key':KEY}});if(!r.ok)throw 0;const c=await r.json(),known=c.accounts>0;
+q('ck').textContent=c.keyCount;q('ct').textContent=known?m(c.limit):'?';q('cu').textContent=known?m(c.used):'?';q('cr').textContent=known?m(c.remaining):'?';
+const n=x=>Math.floor(x*1000).toLocaleString();q('cl').textContent=!known?'?':c.rest?n(c.remaining):n(c.remaining/2)+'–'+n(c.remaining);
+q('cd').textContent=c.keys.map(k=>k.key+': '+m(k.remaining)+' left of '+m(k.limit)).join('  |  ')+(c.unknown?'  |  '+c.unknown+' key(s) could not be checked':'')}
+catch{q('cd').textContent='Could not load credit. Press Refresh.'}}
+document.getElementById('crb').onclick=credits;credits();setInterval(credits,60000);
+
+(()=>{const q=i=>document.getElementById(i);
+const call=(url,body)=>fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json','x-key':KEY},body:JSON.stringify(body)}:{headers:{'x-key':KEY}}).then(async r=>{const j=await r.json();if(!r.ok)throw Error(j.error);return j});
+const opts=()=>({country:q('fdc').value,type:q('fdt').value,cap:+q('fdn').value});
+call('/api/find').then(j=>{for(const c of j.countries)q('fdc').add(new Option(c,c));for(const t of j.types)q('fdt').add(new Option(t,t));
+q('fdc').value=j.country;q('fdt').value=j.type;q('fdn').value=j.cap;q('fds').value=j.source}).catch(e=>q('fdm').textContent=e.message);
+q('fdb').onclick=()=>call('/api/find',opts()).then(()=>q('fdm').textContent='Started. See Activity.').catch(e=>q('fdm').textContent=e.message);
+q('fds').onchange=()=>call('/api/auto/source',{source:q('fds').value}).catch(e=>alert(e.message));
+for(const i of ['fdc','fdt','fdn'])q(i).addEventListener('change',()=>call('/api/find/options',opts()).catch(e=>q('fdm').textContent=e.message));
+})();
+</script></body></html>

@@ -1,0 +1,2 @@
+# one Apify token per line (copy to tokens.txt, which is git-ignored)
+apify_api_xxxxxxxx
