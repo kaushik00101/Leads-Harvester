@@ -1,5 +1,30 @@
-__pycache__/
-*.pyc
+# ---- secrets: never commit ----
 tokens.txt
 .env
-data/
+.env.*
+
+# ---- your data: leads are private, never commit ----
+# (keep the empty folder so a fresh clone has data/ ready)
+data/*
+!data/.gitkeep
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# ---- python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# ---- editors / OS / misc ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+*.tmp

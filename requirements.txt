@@ -1,0 +1,2 @@
+# Leads Harvester uses only the Python standard library (Python 3.9+).
+# Nothing to install: just run `python server.py`.

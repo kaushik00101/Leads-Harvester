@@ -1,7 +1,8 @@
 """Leads Harvester backend - Python 3.9+, standard library only.
 
 Run:  python server.py     then open http://localhost:3000
-The Apify token, actor ID and actor input JSON live in api.py.
+Data is stored in SQLite (data/leads.db). Apify tokens come from tokens.txt or $APIFY_TOKENS;
+the actor ID and actor input live in api.py.
 """
 import json
 import os
@@ -14,41 +15,39 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 import api
+import db
 import discover
 
 PORT = int(os.environ.get("PORT", 3000))
 HOST = os.environ.get("HOST", "127.0.0.1")
 KEY = os.environ.get("ACCESS_KEY", "")
 BASE = os.path.dirname(os.path.abspath(__file__))
-D = os.path.join(BASE, "data")
+D = os.environ.get("DATA_DIR") or os.path.join(BASE, "data")
 os.makedirs(D, exist_ok=True)
+DB_PATH = os.environ.get("LEADS_DB") or os.path.join(D, "leads.db")
 
 lock = threading.RLock()
 
 
-# ---------- persistence ----------
+# ---------- persistence (SQLite) ----------
+DB = db.Store(DB_PATH)
+db.migrate_legacy_json(DB, D, log=print)   # one-time import of an old data/*.json install; no-op otherwise
+
+
 def rd(name, default):
-    try:
-        with open(os.path.join(D, name), encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return default
+    return DB.get(name, default)
 
 
 def wr(name, value):
-    p = os.path.join(D, name)
-    with open(p + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(value, f, ensure_ascii=False, separators=(",", ":"))
-    os.replace(p + ".tmp", p)
+    DB.put(name, value)
 
 
 # ---------- state ----------
 cfg = {"cap": 500, "autoDedupe": True, "dedupeKey": "__auto"}
-_saved = rd("config.json", {})
+_saved = rd("config", {})
 cfg.update({k: _saved[k] for k in cfg if k in _saved})  # token/actor/input are NOT read from data any more
-leads = rd("leads.json", [])
 st = {"dupes": 0, "lastAdd": 0, "runs": {"d": "", "n": 0}}
-st.update(rd("state.json", {}))
+st.update(rd("state", {}))
 saved_auto = st.get("auto", {})
 st["auto"] = {"on": False, "iv": 15, "cap": 500, "fails": 0, "next": 0, "span": 1, **saved_auto}
 run = {"busy": False, "stage": 0, "status": "", "runId": None, "startedAt": 0, "lastResult": None}
@@ -63,8 +62,8 @@ def now_ms():
 
 
 def save():
-    wr("config.json", cfg)
-    wr("state.json", st)
+    wr("config", cfg)
+    wr("state", st)
 
 
 def log(msg, c=""):
@@ -126,27 +125,13 @@ def key_of(r, m):
     return norm(r[m]) if r.get(m) else None  # empty value in chosen column = never a duplicate
 
 
-def dedupe(rows, m):
-    seen, out = set(), []
-    for r in rows:
-        k = key_of(r, m)
-        if k is None or k not in seen:
-            seen.add(k)
-            out.append(r)
-    return out
-
-
 def cols_of():
-    seen = {}
-    for r in leads:
-        for k in r:
-            seen[k] = 1
-    return list(seen)
+    return DB.columns()
 
 
 # ---------- harvest ----------
 def harvest(src):
-    global leads, aborted, run_token
+    global aborted, run_token
     with lock:
         if run["busy"]:
             return False
@@ -160,31 +145,26 @@ def harvest(src):
 
     try:
         if not api.APIFY_TOKEN or not api.ACTOR_ID:
-            return fail("Set APIFY_TOKEN and ACTOR_ID in api.py first")
+            return fail("Add your Apify token(s) to tokens.txt (or set APIFY_TOKENS) first")
         log("Starting %s (%s)" % (api.ACTOR_ID, src))
         max_items = st["auto"]["cap"] if src == "auto" else cfg["cap"]
         cap = int(clamp(max_items, 1, 5000, 500))
-        used = set(rd("used_combos.json", []))
+        used = set(rd("used_combos", []))
         dead = []                    # tokens whose credit finished during this harvest
         fetched = added = 0
 
         good = 0
 
         def store(items):            # saved immediately, so a later failure loses nothing
-            global leads
             nonlocal fetched, added, good
             good += sum(1 for r in items if r.get("email") and str(r.get("emailStatus", "")).lower() in ("deliverable", "verified", "catch_all"))
             with lock:
-                before = len(leads)
-                leads = leads + items
-                if cfg["autoDedupe"]:
-                    leads = dedupe(leads, cfg["dedupeKey"])
-                new = max(0, len(leads) - before)
+                mode = cfg["dedupeKey"]
+                new = DB.add(items, (lambda r: key_of(r, mode)) if cfg["autoDedupe"] else None)
                 fetched += len(items)
                 added += new
                 st["lastAdd"] = added
                 st["dupes"] += len(items) - new
-                wr("leads.json", leads)
 
         def on_status(s):
             run["status"] = s
@@ -221,7 +201,7 @@ def harvest(src):
                         out = True
                         break
                     used.add(role + "|" + country)
-                    wr("used_combos.json", sorted(used))
+                    wr("used_combos", sorted(used))
                     continue
                 left = size
                 while left > 0:
@@ -254,7 +234,7 @@ def harvest(src):
                             out = True
                             log("Stopped: 2 runs in a row returned nothing, to avoid paying for more empty runs", "w")
                         used.add(role + "|" + country)
-                        wr("used_combos.json", sorted(used))
+                        wr("used_combos", sorted(used))
                         break
                     except api.CreditExhausted as e:
                         dead.append(tok)
@@ -289,21 +269,21 @@ MAX_SITES_PER_RUN = 80
 
 def find_leads(src):
     """Search businesses, read their websites, append only new leads. Existing rows are never changed."""
-    global leads, aborted
+    global aborted
     with lock:
         if run["busy"]:
             return True
         run.update(busy=True, stage=1, status="SEARCHING", startedAt=now_ms())
         aborted = False
-    opt = {"country": "", "type": "", "cap": 50, **rd("find.json", {})}
+    opt = {"country": "", "type": "", "cap": 50, **rd("find", {})}
     added = visited = errors = 0
     ok, msg = True, ""
     try:
-        used = set(rd("find_used.json", []))
-        seen = set(rd("find_seen.json", []))
+        used = set(rd("find_used", []))
+        seen = set(rd("find_seen", []))
         with lock:
-            have_mail = {norm(r["email"]) for r in leads if r.get("email")}
-            have_site = {norm(r["companyDomain"]) for r in leads if r.get("companyDomain")}
+            have_mail = DB.emails()
+            have_site = DB.domains()
         for item in discover.plan(opt["country"], opt["type"], used)[:6]:
             if aborted or added >= opt["cap"] or visited >= MAX_SITES_PER_RUN:
                 break
@@ -346,14 +326,13 @@ def find_leads(src):
                             new.append(r)
                             added += 1
                     if new:
-                        leads = leads + new
-                        wr("leads.json", leads)
-                    wr("find_seen.json", sorted(seen))
+                        DB.add(new)
+                    wr("find_seen", sorted(seen))
                 if new:
                     log("%s: %d new lead(s)" % (k, len(new)), "o")
             if finished:
                 used.add(discover.key(item))
-                wr("find_used.json", sorted(used))
+                wr("find_used", sorted(used))
         if errors and not visited:
             ok, msg = False, "Could not reach the business search service"
     except Exception as e:
@@ -367,14 +346,14 @@ def find_leads(src):
 
 
 def find_options(body):
-    o = {"country": "", "type": "", "cap": 50, **rd("find.json", {})}
+    o = {"country": "", "type": "", "cap": 50, **rd("find", {})}
     if body.get("country", None) is not None:
         o["country"] = body["country"] if body["country"] in discover.CITIES else ""
     if body.get("type", None) is not None:
         o["type"] = body["type"] if body["type"] in discover.TYPES else ""
     if "cap" in body:
         o["cap"] = int(clamp(body["cap"], 1, 500, 50))
-    wr("find.json", o)
+    wr("find", o)
     return o
 
 
@@ -478,7 +457,7 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = do_PUT = do_DELETE = handle_any
 
     def route(self, route, qs, body):
-        global leads, aborted
+        global aborted
         a = st["auto"]
         if route == "GET /api/state":
             return self.send(200, {
@@ -487,7 +466,7 @@ class Handler(BaseHTTPRequestHandler):
                         "dedupeKey": cfg["dedupeKey"], "hasToken": bool(api.APIFY_TOKEN),
                         "keyCount": len(api.API_TOKENS)},
                 "run": run, "logs": logs[-60:],
-                "stats": {"total": len(leads), "lastAdd": st["lastAdd"], "dupes": st["dupes"]},
+                "stats": {"total": DB.count(), "lastAdd": st["lastAdd"], "dupes": st["dupes"]},
                 "auto": a})
 
         if route == "GET /api/credits":
@@ -508,7 +487,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if route == "POST /api/test":
             if not api.APIFY_TOKEN:
-                return self.send(400, {"error": "Set APIFY_TOKEN in api.py first"})
+                return self.send(400, {"error": "Add your Apify token(s) to tokens.txt (or set APIFY_TOKENS) first"})
             user = api.whoami()
             try:
                 usage = api.check_usage()
@@ -570,30 +549,23 @@ class Handler(BaseHTTPRequestHandler):
         if route == "GET /api/leads":
             q = (qs.get("q") or "").lower()
             lim = int(clamp(qs.get("limit"), 1, 1000, 200))
-            with lock:
-                snap = leads
-            f = [r for r in reversed(snap) if not q or any(q in str(v).lower() for v in r.values())]
-            req = int(clamp(qs.get("offset"), 0, max(0, len(f) - 1), 0))
-            off = req // lim * lim
-            return self.send(200, {"total": len(snap), "filtered": len(f), "offset": off,
-                                   "rows": f[off:off + lim], "cols": cols_of()})
+            filtered, off, rows = DB.page(q, lim, int(clamp(qs.get("offset"), 0, 10 ** 9, 0)))
+            return self.send(200, {"total": DB.count(), "filtered": filtered, "offset": off,
+                                   "rows": rows, "cols": cols_of()})
 
         if route == "POST /api/dedupe":
             with lock:
-                b = len(leads)
-                leads = dedupe(leads, body.get("key") or cfg["dedupeKey"])
-                n = b - len(leads)
+                mode = body.get("key") or cfg["dedupeKey"]
+                n = DB.remove_duplicates(lambda r: key_of(r, mode))
                 st["dupes"] += n
-                wr("leads.json", leads)
                 save()
             log("Removed %d duplicate rows" % n, "o")
             return self.send(200, {"removed": n})
 
         if route == "DELETE /api/leads":
             with lock:
-                leads = []
+                DB.clear()
                 st["dupes"] = st["lastAdd"] = 0
-                wr("leads.json", leads)
                 save()
             log("Cleared all leads", "w")
             return self.send(200, {"ok": True})
@@ -601,14 +573,13 @@ class Handler(BaseHTTPRequestHandler):
         if route == "GET /api/export":
             f = qs.get("format") if qs.get("format") in ("csv", "json", "tsv") else "csv"
             limit = qs.get("limit", "all")
-            export_leads = leads
+            count = None
             if limit != "all":
                 try:
                     count = int(limit)
-                    if count > 0:
-                        export_leads = leads[-count:]
                 except ValueError:
                     pass
+            export_leads = DB.last(count if count and count > 0 else None)
             allc = cols_of()
             try:
                 c = json.loads(qs.get("cols", ""))
@@ -624,7 +595,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if route == "POST /api/auto/start":
             if a.get("source") != "find" and (not api.APIFY_TOKEN or not api.ACTOR_ID):
-                return self.send(400, {"error": "Set APIFY_TOKEN and ACTOR_ID in api.py first"})
+                return self.send(400, {"error": "Add your Apify token(s) to tokens.txt (or set APIFY_TOKENS) first"})
             a.update(iv=int(clamp(body.get("iv"), 5, 86400, 15)),
                      cap=int(clamp(body.get("cap"), 1, 5000, a.get("cap", 500))),
                      fails=0, on=True, unit="seconds")
@@ -647,6 +618,9 @@ if __name__ == "__main__":
         sched(5000)
         log("Server restarted - automation resumed", "o")
     print("Leads Harvester running at http://%s:%d" % ("localhost" if HOST == "0.0.0.0" else HOST, PORT))
+    print("Database: %s (%d leads)" % (DB_PATH, DB.count()))
+    if not api.API_TOKENS:
+        print("No Apify tokens found (tokens.txt / APIFY_TOKENS) - Auto-find still works; the Apify harvest needs a token.")
     if HOST != "127.0.0.1" and not KEY:
         print("WARNING: exposed to the network without ACCESS_KEY. Set ACCESS_KEY to protect it.")
     try:

@@ -1,9 +1,11 @@
 """
 api.py - everything that talks to Apify lives in this file.
 
-Edit the three settings below, nothing else is needed:
+Settings:
 
-    APIFY_TOKEN   your Apify API token   (Apify Console -> Settings -> Integrations)
+    API tokens    your Apify API token(s) (Apify Console -> Settings -> Integrations).
+                  Put them in tokens.txt (one per line, git-ignored) or in $APIFY_TOKENS.
+                  They are never stored in the code or in the database.
     ACTOR_ID      the actor to run       ("username/actor-name")
     ACTOR_INPUT   the actor's input JSON (Python dict - same keys as the actor's Input tab)
 
@@ -25,14 +27,34 @@ from concurrent.futures import ThreadPoolExecutor
 #   1) environment variable (comma separated):  $env:APIFY_TOKENS="token1,token2"
 #   2) a file named tokens.txt next to this file, one token per line (git-ignored)
 # The first one that still has credit is used.
+def parse_tokens(text):
+    """Tokens from free text: one per line (or comma/space separated). Ignores blank lines, # comments,
+    surrounding quotes and the placeholder from tokens.example.txt."""
+    out = []
+    for line in text.replace("\ufeff", "").splitlines():
+        line = line.split("#", 1)[0]
+        for t in line.replace(",", " ").replace(";", " ").split():
+            t = t.strip("\"'")
+            if t and "xxxx" not in t.lower() and t not in out:
+                out.append(t)
+    return out
+
+
+def read_tokens_file(path):
+    """Read tokens.txt whatever editor saved it (UTF-8, UTF-8 with BOM, or UTF-16 from Windows PowerShell)."""
+    raw = open(path, "rb").read()
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return parse_tokens(raw.decode("utf-16", "replace"))
+    return parse_tokens(raw.decode("utf-8-sig", "replace"))
+
+
 API_TOKENS = []
 if os.environ.get("APIFY_TOKENS"):
-    API_TOKENS = [t.strip() for t in os.environ["APIFY_TOKENS"].split(",") if t.strip()]
+    API_TOKENS = parse_tokens(os.environ["APIFY_TOKENS"].replace(",", "\n"))
 else:
-    _tf = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tokens.txt")
+    _tf = os.environ.get("TOKENS_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "tokens.txt")
     if os.path.exists(_tf):
-        with open(_tf, encoding="utf-8") as _f:
-            API_TOKENS = [l.strip() for l in _f if l.strip() and not l.startswith("#")]
+        API_TOKENS = read_tokens_file(_tf)
 APIFY_TOKEN = API_TOKENS[0] if API_TOKENS else ""  # currently active token (switched automatically by select_token)
 
 ACTOR_ID = "pipelinelabs/lead-scraper-apollo-zoominfo-lusha-ppe"
@@ -225,9 +247,9 @@ def batch_input(role, country, size):
 
 # Paste the actor's REST API URL here (actor page -> Endpoints tab), without "/search".
 # Empty = normal actor runs.
-SEARCH_API_URL = "https://pipelinelabs--lead-scraper-apollo-zoominfo-lusha-ppe.apify.actor"
+SEARCH_API_URL = os.environ.get("APIFY_SEARCH_URL", "https://pipelinelabs--lead-scraper-apollo-zoominfo-lusha-ppe.apify.actor")
 
-API_BASE = "https://api.apify.com/v2"
+API_BASE = os.environ.get("APIFY_API_BASE", "https://api.apify.com/v2")
 POLL_SECONDS = 4                # how often a running actor is checked
 
 
@@ -243,7 +265,7 @@ def _request(path, method="GET", payload=None, tries=3, on_retry=None, token=Non
     token = token or APIFY_TOKEN
     if not token:
         raise ApifyError("No API token - set API_TOKENS at the top of api.py")
-    url = path if path.startswith("https://") else API_BASE + path
+    url = path if path.startswith(("https://", "http://")) else API_BASE + path
     data = json.dumps(payload).encode() if payload is not None else None
     headers = {"Authorization": "Bearer " + token}
     if data is not None:
